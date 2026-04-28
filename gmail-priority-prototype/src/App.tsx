@@ -1,24 +1,43 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Search, Settings, HelpCircle, Grid3X3 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import Toolbar from './components/Toolbar';
 import PriorityToggle from './components/PriorityToggle';
 import EmailList from './components/EmailList';
+import InboxTabs from './components/InboxTabs';
+import CategoryBuckets from './components/CategoryBuckets';
+import CategoryDetail from './components/CategoryDetail';
 import { mockEmails } from './data/mockEmails';
 import { classify } from './lib/classify';
+import type { SmartCategory } from './lib/classify';
 
-const priorityCount = mockEmails.filter(
-  (e) => classify(e).priority === 'high'
-).length;
+type Tab = 'primary' | 'categories';
+
+const classifiedEmails = mockEmails.map((e) => ({ email: e, classification: classify(e) }));
+
+const priorityCount = classifiedEmails.filter((c) => c.classification.priority === 'high').length;
+
+const categoryCounts = classifiedEmails.reduce((acc, { classification }) => {
+  acc[classification.smartCategory] = (acc[classification.smartCategory] || 0) + 1;
+  return acc;
+}, {} as Record<SmartCategory, number>);
 
 export default function App() {
   const [priorityEnabled, setPriorityEnabled] = useState(false);
+  const [activeTab, setActiveTab] = useState<Tab>('primary');
+  const [selectedCategory, setSelectedCategory] = useState<SmartCategory | null>(null);
+
+  const categoryEmails = useMemo(() => {
+    if (!selectedCategory) return [];
+    return classifiedEmails
+      .filter((c) => c.classification.smartCategory === selectedCategory)
+      .map((c) => c.email);
+  }, [selectedCategory]);
 
   return (
     <div className="flex flex-col h-screen bg-[#f6f8fc]">
       {/* Top bar */}
       <header className="flex items-center gap-4 px-4 py-2 bg-[#f6f8fc] flex-shrink-0">
-        {/* Gmail logo */}
         <div className="flex items-center gap-1 w-56 flex-shrink-0">
           <svg width="40" height="30" viewBox="0 0 40 30" fill="none">
             <path d="M3 7L20 19L37 7" stroke="#EA4335" strokeWidth="2.5" strokeLinecap="round" />
@@ -30,7 +49,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Search */}
         <div className="flex-1 max-w-2xl">
           <div className="flex items-center gap-3 bg-[#eaf1fb] hover:bg-[#dde4f0] rounded-2xl px-4 py-2.5 transition-colors">
             <Search size={18} className="text-[#444746] flex-shrink-0" />
@@ -38,7 +56,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Right icons */}
         <div className="flex items-center gap-1 ml-auto">
           <button className="p-2 hover:bg-gray-200 rounded-full transition-colors">
             <HelpCircle size={20} className="text-[#444746]" />
@@ -59,15 +76,37 @@ export default function App() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
 
-        {/* Main content */}
         <main className="flex-1 flex flex-col bg-white rounded-2xl mr-4 mb-3 overflow-hidden border border-gray-200 shadow-sm">
           <Toolbar />
-          <PriorityToggle
-            enabled={priorityEnabled}
-            onToggle={() => setPriorityEnabled((v) => !v)}
-            priorityCount={priorityCount}
+          <InboxTabs
+            active={activeTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              setSelectedCategory(null);
+            }}
           />
-          <EmailList emails={mockEmails} priorityEnabled={priorityEnabled} />
+
+          {activeTab === 'primary' ? (
+            <>
+              <PriorityToggle
+                enabled={priorityEnabled}
+                onToggle={() => setPriorityEnabled((v) => !v)}
+                priorityCount={priorityCount}
+              />
+              <EmailList emails={mockEmails} priorityEnabled={priorityEnabled} />
+            </>
+          ) : selectedCategory ? (
+            <CategoryDetail
+              category={selectedCategory}
+              emails={categoryEmails}
+              onBack={() => setSelectedCategory(null)}
+            />
+          ) : (
+            <CategoryBuckets
+              counts={categoryCounts}
+              onSelect={setSelectedCategory}
+            />
+          )}
         </main>
       </div>
     </div>
